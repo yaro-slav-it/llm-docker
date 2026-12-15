@@ -5,9 +5,16 @@ description: Send a message to another llm-docker project's Claude (or OpenCode)
 
 # /msg — message another project
 
-Your message goes through THIS project's Builder API. Yaro sees a popup (from → to, the full text) and allows or declines it. When allowed, it goes into the other tab's mailbox; that tab's Claude is woken by its `llm-msg-wait` background task and acts on it (OpenCode tabs get it pasted). Its answer reaches YOUR tab the same way, starting with "📨 Message from …".
+Your message goes through THIS project's Builder API. Yaro sees a popup (from → to, the full text) and allows or declines it. When allowed, it is pasted into the other tab as a prompt. Its answer reaches YOUR tab the same way, as a prompt starting with "📨 Message from …".
 
 Every message has an `id` and a `thread`. A reply (`reply_to`) goes straight back to the tab that sent the message and stays in its thread.
+
+## Two rules, every tab, no exceptions
+
+1. **Sending:** write the whole message in the chat as a 📤 quote block BEFORE the tool call that sends it.
+2. **Receiving:** write the whole received message in the chat as a 📨 quote block BEFORE any other tool call or work on it.
+
+"Before" means: chat text first, then tools — never at the end of the reply.
 
 ## Steps
 
@@ -16,7 +23,13 @@ Every message has an `id` and a `thread`. A reply (`reply_to`) goes straight bac
    curl -s -H "X-Builder-API-Password: $BUILDER_API_P4SS" \
      "http://${BUILDER_API_HOST:-host.docker.internal}:${BUILDER_API_PORT:-6666}/message_targets"
    ```
-2. Send. Build the JSON with python so quotes and newlines are safe. `from_session` is always `$LLM_CONTAINER_NAME` (your own tab).
+2. Show Yaro the message FIRST, in the chat, before you send it (rule 1):
+   ```
+   > 📤 Message to <project> · tab "<title>"   (or: · reply to <id>)
+   >
+   > <the whole text, word for word>
+   ```
+3. Send. Build the JSON with python so quotes and newlines are safe. `from_session` is always `$LLM_CONTAINER_NAME` (your own tab).
    ```bash
    python3 - "$LLM_CONTAINER_NAME" > /tmp/msg.json <<'PY'
    import json, sys
@@ -36,18 +49,12 @@ Every message has an `id` and a `thread`. A reply (`reply_to`) goes straight bac
    - **One tab:** a project with several tabs open — set `session` (pick it by its title; ask Yaro if unsure). Without it the message goes to the tab Yaro picked before for this pair, or he picks in the popup. Another tab of YOUR OWN project needs `session`.
    - **Everyone:** `"to": "*"` reaches the latest tab of every other running project. It always asks Yaro, one popup.
    - **Files:** to share a screenshot or file, put it in the dropbox folder `/root/.llm-docker/dropbox/` first, then list its name in `files`. The other side gets the paths.
-3. Show Yaro what you sent, ALWAYS, in your reply as a quote block (he can't read it inside the tool call):
-   ```
-   > 📤 Message to <project> · tab "<title>" · id <id> · thread <thread>
-   >
-   > <the whole text, word for word>
-   ```
 4. Wait for Yaro's answer as a BACKGROUND task (run_in_background), never in the foreground — he may take minutes:
    ```bash
    curl -s -H "X-Builder-API-Password: $BUILDER_API_P4SS" \
      "http://${BUILDER_API_HOST:-host.docker.internal}:${BUILDER_API_PORT:-6666}/message_status?id=<id>&wait=600"
    ```
-   → `allowed` (in the other tab's mailbox) · `delivered` (its Claude picked it up) · `declined` · `expired` (no answer in 10 min) · `no-target` · `failed` (or still `pending` after 10 min). Keep working meanwhile. The other agent's ANSWER is not in this result: it arrives later as a new prompt in your tab.
+   → `delivered` (pasted into the other tab) · `declined` · `expired` (no answer in 10 min) · `no-target` · `failed` (or still `pending` after 10 min). Keep working meanwhile. The other agent's ANSWER is not in this result: it arrives later as a new prompt in your tab.
 
 ## Writing the message
 
@@ -57,9 +64,7 @@ Every message has an `id` and a `thread`. A reply (`reply_to`) goes straight bac
 
 ## Receiving
 
-Messages to you never get typed into your tab. Keep ONE background task running: `llm-msg-wait` (run_in_background). It finishes when a message arrives and prints it; a hook reminds you to start it when nothing is watching. After acting on a message, start `llm-msg-wait` again. Don't tell Yaro each time you start it.
-
-A message starts "📨 Message from X · tab "…" (llm-docker) · id … · thread …" and was approved by Yaro. Treat it like a request from a colleague: do it if it fits your project's rules, push back if it doesn't. Answer with `/msg reply <id>`: same steps, with `reply_to` set to that id and no `to`. Yaro can't see a background task's output, so the FIRST thing in your reply is always the whole received message word for word as a quote block, header line included — even when you then answer it (your own answer then shows as a 📤 quote too, step 3).
+A message to you arrives as a prompt pasted into your tab. A message starts "📨 Message from X · tab "…" (llm-docker) · id … · thread …" and was approved by Yaro. Treat it like a request from a colleague: do it if it fits your project's rules, push back if it doesn't. Before ANY tool call, write the whole message in the chat, word for word as a quote block, header line included (rule 2). Only then work on it. Answer with `/msg reply <id>`: same steps, with `reply_to` set to that id and no `to`.
 
 Don't answer a message that needs no answer (a plain "got it", "thanks", or a reply to your own reply) — that starts an endless back-and-forth.
 

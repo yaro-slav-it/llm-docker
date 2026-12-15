@@ -398,25 +398,6 @@ class RoutesMixin:
         except _messages.MessageError as e:
             return e.status, {"error": str(e)}
 
-    def _ep_message_inbox(self, query: dict) -> tuple[int, dict]:
-        """The calling tab's mailbox: `session` (its container), `wait` seconds."""
-        try:
-            wait = float((query.get("wait") or ["0"])[0] or "0")
-        except ValueError:
-            return 400, {"error": "wait must be a number of seconds"}
-        try:
-            return 200, _messages.inbox(self.app.cfg.name, self.headers.get("X-Msg-Key") or "",
-                                        (query.get("session") or [""])[0], wait=wait)
-        except _messages.MessageError as e:
-            return e.status, {"error": str(e)}
-
-    def _ep_message_watch(self, query: dict) -> tuple[int, dict]:
-        try:
-            return 200, _messages.watch(self.app.cfg.name, self.headers.get("X-Msg-Key") or "",
-                                        (query.get("session") or [""])[0])
-        except _messages.MessageError as e:
-            return e.status, {"error": str(e)}
-
     def _ep_message_targets(self) -> tuple[int, dict]:
         try:
             running = _messages.targets()

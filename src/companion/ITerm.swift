@@ -285,6 +285,25 @@ enum ITerm {
         return run(src)?.stringValue == "ok"
     }
 
+    /// The visible text of `session`'s screen; nil when the tab is gone.
+    static func screenText(of session: String) -> String? {
+        let id = validSession(session)
+        guard !id.isEmpty, isRunning else { return nil }
+        let src = """
+        tell application id "\(bundleId)"
+            repeat with w in windows
+                repeat with t in tabs of w
+                    repeat with s in sessions of t
+                        if unique id of s is "\(id)" then return contents of s
+                    end repeat
+                end repeat
+            end repeat
+            return missing value
+        end tell
+        """
+        return run(src)?.stringValue
+    }
+
     /// Pastes `text` into `session` as ONE block (bracketed paste, so newlines
     /// don't send it early), then presses Enter. The text goes through a file,
     /// never into the script's source, so nothing in it can change the script.

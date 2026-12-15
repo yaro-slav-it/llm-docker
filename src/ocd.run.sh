@@ -303,6 +303,7 @@ run_opencode_container() {
         -e LINES \
         -e COLORTERM=truecolor \
         -e TOOL=opencode \
+        -e TZ=Europe/Budapest \
         -e LLM_CONTAINER_NAME="$CONTAINER_NAME" \
         -e LLM_DOCKER_PROJECT_NAME="$(basename "$WORKDIR")" \
         -e USE_TMUX="$USE_TMUX" \

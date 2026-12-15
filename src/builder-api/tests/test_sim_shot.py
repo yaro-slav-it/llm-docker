@@ -40,3 +40,9 @@ def test_slug_is_file_safe():
 def test_bad_usage():
     assert s.main([]) == 2
     assert s.main(["shot", "x"]) == 2
+
+
+def test_picked_simulator_comes_first():
+    devs = [{"name": "A"}, {"name": "B"}, {"name": "C"}]
+    assert [d["name"] for d in s.picked_first(devs, "B")] == ["B", "A", "C"]
+    assert [d["name"] for d in s.picked_first(devs, "")] == ["A", "B", "C"]

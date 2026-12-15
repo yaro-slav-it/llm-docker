@@ -61,11 +61,9 @@ run_claude_container() {
     # app (llm-alert). A sent prompt marks the session busy and Stop / a
     # permission prompt marks it idle (llm-state, for "never sleep"). The
     # status line also feeds the companion its context % and usage limits.
-    # llm-msg-hook (start + every prompt) tells Claude to start its message
-    # mailbox wait (llm-msg-wait) whenever nothing is watching it.
     # Added on top of the user's own settings, which stay untouched.
     if [ "$TMUX_RECON" != true ] && [ "$TMUX_CODEMAN" != true ]; then
-        CLAUDE_FLAGS+=(--settings "{\"hooks\":{\"SessionStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"/usr/local/bin/llm-docker-session-hook $_TS_SID_FILE_DOCKER\"},{\"type\":\"command\",\"command\":\"/usr/local/bin/llm-state chat\"},{\"type\":\"command\",\"command\":\"/usr/local/bin/llm-msg-hook\"}]}],\"UserPromptSubmit\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"/usr/local/bin/llm-state busy\"},{\"type\":\"command\",\"command\":\"/usr/local/bin/llm-msg-hook\"}]}],\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"/usr/local/bin/llm-alert finished\"},{\"type\":\"command\",\"command\":\"/usr/local/bin/llm-state idle\"}]}],\"Notification\":[{\"matcher\":\"permission_prompt\",\"hooks\":[{\"type\":\"command\",\"command\":\"/usr/local/bin/llm-alert needs_you\"},{\"type\":\"command\",\"command\":\"/usr/local/bin/llm-state idle\"}]}],\"PreToolUse\":[{\"matcher\":\"AskUserQuestion|ExitPlanMode\",\"hooks\":[{\"type\":\"command\",\"command\":\"/usr/local/bin/llm-alert needs_you\"}]}]},\"statusLine\":{\"type\":\"command\",\"command\":\"/usr/local/bin/llm-statusline\"}}")
+        CLAUDE_FLAGS+=(--settings "{\"hooks\":{\"SessionStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"/usr/local/bin/llm-docker-session-hook $_TS_SID_FILE_DOCKER\"},{\"type\":\"command\",\"command\":\"/usr/local/bin/llm-state chat\"}]}],\"UserPromptSubmit\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"/usr/local/bin/llm-state busy\"}]}],\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"/usr/local/bin/llm-alert finished\"},{\"type\":\"command\",\"command\":\"/usr/local/bin/llm-state idle\"}]}],\"Notification\":[{\"matcher\":\"permission_prompt\",\"hooks\":[{\"type\":\"command\",\"command\":\"/usr/local/bin/llm-alert needs_you\"},{\"type\":\"command\",\"command\":\"/usr/local/bin/llm-state idle\"}]}],\"PreToolUse\":[{\"matcher\":\"AskUserQuestion|ExitPlanMode\",\"hooks\":[{\"type\":\"command\",\"command\":\"/usr/local/bin/llm-alert needs_you\"}]}]},\"statusLine\":{\"type\":\"command\",\"command\":\"/usr/local/bin/llm-statusline\"}}")
     fi
 
     # Deletion-safe mounts + stable identity (see setup.sh). Mounts the
@@ -298,8 +296,6 @@ run_claude_container() {
         -v ~/.llm-docker/state:/root/.llm-docker/state \
         -v "$SCRIPT_DIR/docker/llm-alert:/usr/local/bin/llm-alert:ro" \
         -v "$SCRIPT_DIR/docker/llm-state:/usr/local/bin/llm-state:ro" \
-        -v "$SCRIPT_DIR/docker/llm-msg-wait:/usr/local/bin/llm-msg-wait:ro" \
-        -v "$SCRIPT_DIR/docker/llm-msg-hook:/usr/local/bin/llm-msg-hook:ro" \
         -v "$SCRIPT_DIR/docker/llm-statusline:/usr/local/bin/llm-statusline:ro" \
         -v "$SCRIPT_DIR/docker/docker-entrypoint.sh:/usr/local/bin/docker-entrypoint.sh:ro" \
         -v "$SCRIPT_DIR/docker/entrypoint-lib.sh:/usr/local/bin/entrypoint-lib.sh:ro" \
@@ -319,6 +315,7 @@ run_claude_container() {
         -e LINES \
         -e COLORTERM=truecolor \
         -e TOOL=claude \
+        -e TZ=Europe/Budapest \
         -e LLM_CONTAINER_NAME="$CONTAINER_NAME" \
         -e LLM_DOCKER_PROJECT_NAME="$(basename "$WORKDIR")" \
         -e NEW_CLAUDE_SESSION="$NEW_CLAUDE_SESSION" \

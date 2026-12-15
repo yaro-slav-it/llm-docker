@@ -1,3 +1,10 @@
+# v4.2.1 (2026-12-14)
+
+- [NEW] Claude can drive the running iOS Simulator by itself: read what's on screen, tap a button by its name or a spot, swipe, type, scroll and press home/lock. Needs AXe on the Mac: `brew install cameroncooke/axe/axe`.
+- [CHANGE] A message you allow is pasted straight into the receiving tab as a prompt, so you see it in that chat the moment it arrives. Claude also shows every message it sends or gets in the chat before it acts on it.
+- [BUG] The menu bar app showed "Docker is down" when Docker was only slow to answer; a slow Docker no longer counts as down.
+- [CHANGE] Containers run on Budapest time (CET) instead of UTC, so times in the container and the status line match your Mac.
+
 # v4.2.0 (2026-12-10)
 
 - [NEW] Messages between projects: a project's Claude sends another project's Claude a message with `/msg`, you allow it in a popup (once, 15 min–8 h, until quit, always) and it lands in that tab as a prompt. Answers go back to the exact tab that asked, a message can go to every project at once and carry dropbox files, and Settings → Messages shows permissions and the latest messages. Messages are never typed into a tab: Claude picks them up from its mailbox through a background task, so they can't mix with what you're typing.

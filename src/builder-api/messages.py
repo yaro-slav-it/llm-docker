@@ -4,7 +4,7 @@ A project's Claude asks its OWN Builder API to message another project
 (`POST /message`). The daemon checks the sender's message key, cleans the
 text and appends one request line to a host-only inbox the companion app
 follows. The app asks Yaro (popup) and, when allowed, pastes the message into
-the target project's Claude tab, then writes the outcome to results/<id>.json.
+the target project's tab as a prompt, then writes the outcome to results/<id>.json.
 
 Folder ~/.llm-docker/messages/ is never mounted into a container (unlike
 alerts/ and state/), so a container can't forge requests or read keys:
@@ -13,10 +13,6 @@ alerts/ and state/), so a container can't forge requests or read keys:
     requests.jsonl      one JSON line per request (appended here)
     results/<id>.json   outcome, written by the companion app
     history.jsonl       every outcome, kept by the companion app
-    inbox/<session>/<id>.json   an allowed message waiting for that tab's
-                        Claude (the companion writes it, `inbox()` hands it
-                        over and moves it to read/)
-    listening/<session> touched while that tab's Claude waits for mail
 
 A request carries its sender's tab (`from_session`), so the answer goes back
 to that exact tab, and a `thread` id: a reply (`reply_to`) joins the thread
@@ -45,7 +41,6 @@ DROPBOX_IN_CONTAINER = "/root/.llm-docker/dropbox"
 MAX_FILES = 10
 MAX_WAIT_S = 600
 ALL = "*"
-LISTEN_FRESH_S = 60  # a listening/<session> mark older than this = nobody waits
 FILE_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,200}")
 MAX_TEXT = 16 * 1024
 ANSWER_WITHIN_S = 600  # same as Messages.answerWithin in the companion app
@@ -326,83 +321,6 @@ def _status_now(msg_id: str, base: Path) -> dict:
         return {"id": msg_id, **json.loads(path.read_text())}
     except ValueError:
         return {"id": msg_id, "status": "pending"}
-
-
-def own_session(project: str, session: str, state_dir: Path = STATE_DIR,
-                running: set[str] | None = None) -> str:
-    """`session` if it is a running session of `project`, else MessageError."""
-    if session not in {s["session"] for s in sessions(state_dir, running) if s["project"] == project}:
-        raise MessageError(403, f"{session!r} is not a running session of {project}")
-    return session
-
-
-def _mark_listening(session: str, base: Path) -> None:
-    mark = base / "listening" / session
-    mark.parent.mkdir(parents=True, exist_ok=True)
-    mark.touch()
-
-
-def listening(session: str, base: Path = MSG_DIR) -> bool:
-    """Is that tab's Claude waiting for mail right now?"""
-    try:
-        return time.time() - (base / "listening" / session).stat().st_mtime < LISTEN_FRESH_S
-    except OSError:
-        return False
-
-
-def _pending(session: str, base: Path) -> list[Path]:
-    return sorted((base / "inbox" / session).glob("*.json"), key=lambda p: p.stat().st_mtime)
-
-
-def _hand_over(path: Path, session: str, base: Path) -> dict | None:
-    """Reads one mailbox file, moves it to read/, records it as delivered."""
-    try:
-        msg = json.loads(path.read_text())
-    except (OSError, ValueError):
-        return None
-    done = base / "read"
-    done.mkdir(parents=True, exist_ok=True)
-    path.replace(done / path.name)
-    now = time.time()
-    result = {"status": "delivered", "detail": f"read by {session}", "to": msg.get("to", ""),
-              "thread": msg.get("thread", ""), "at": now}
-    (base / "results").mkdir(parents=True, exist_ok=True)
-    tmp = base / "results" / f".{msg.get('id')}.tmp"
-    tmp.write_text(json.dumps(result))
-    tmp.replace(base / "results" / f"{msg.get('id')}.json")
-    record = {"id": msg.get("id", ""), "thread": msg.get("thread", ""), "from": msg.get("from", ""),
-              "to": msg.get("to", ""), "status": "delivered", "detail": f"read by {session}",
-              "at": now, "preview": msg.get("preview", "")}
-    with (base / "history.jsonl").open("a") as f:
-        f.write(json.dumps(record) + "\n")
-    return msg
-
-
-def inbox(project: str, key: str, session: str, wait: float = 0, base: Path = MSG_DIR,
-          state_dir: Path = STATE_DIR, running: set[str] | None = None) -> dict:
-    """Messages waiting for `session` (one tab of `project`), handed over
-    once each. Holds up to `wait` seconds (≤ MAX_WAIT_S) while there are none,
-    marking the tab as listening meanwhile."""
-    check_key(project, key, base)
-    own_session(project, session, state_dir, running)
-    deadline = time.time() + max(0.0, min(wait, MAX_WAIT_S))
-    while True:
-        _mark_listening(session, base)
-        found = [m for m in (_hand_over(p, session, base) for p in _pending(session, base)) if m]
-        if found or time.time() >= deadline:
-            return {"session": session, "messages": [{"id": m.get("id"), "thread": m.get("thread"),
-                                                      "from": m.get("from"), "text": m.get("text", "")}
-                                                     for m in found]}
-        time.sleep(1)
-
-
-def watch(project: str, key: str, session: str, base: Path = MSG_DIR,
-          state_dir: Path = STATE_DIR, running: set[str] | None = None) -> dict:
-    """Is the tab's mailbox watched, and how many messages wait in it."""
-    check_key(project, key, base)
-    own_session(project, session, state_dir, running)
-    return {"session": session, "listening": listening(session, base),
-            "waiting": len(_pending(session, base))}
 
 
 def main(argv: list[str]) -> int:

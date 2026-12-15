@@ -3,9 +3,8 @@
 // request line to ~/.llm-docker/messages/requests.jsonl (never mounted into
 // a container). Here: a permission for that pair (from→to) delivers at once
 // with a small card, otherwise the popup asks (MessagePanel.swift). Delivery
-// puts the message into the target Claude tab's mailbox (messages/inbox/
-// <container>/), which its `llm-msg-wait` background task collects through
-// its Builder API — nothing is typed into the tab (OpenCode: pasted). The outcome goes
+// pastes the message into the target tab as a prompt, so it shows in that
+// chat the moment it arrives. The outcome goes
 // to messages/results/<id>.json, which the sender's Builder API reports, and
 // to messages/history.jsonl (Settings → Messages). A message to "*" goes to
 // every project in `fanout` and always asks.
@@ -64,8 +63,6 @@ final class Messages {
     static let history = dir.appendingPathComponent("history.jsonl")
     /// How many finished messages Settings shows.
     static let historyShown = 50
-    /// A mailbox message not picked up by then → a card says so.
-    static let pickupWithin: TimeInterval = 60
 
     private var inbox: Inbox?
     private var untilQuit: Set<String> = []
@@ -227,6 +224,7 @@ final class Messages {
             + " (llm-docker) · id \(req.id) · thread \(req.thread)"
         if let to = req.replyTo { head += " · answers \(to)" }
         head += "\nTo answer it, use /msg reply \(req.id)."
+        head += "\nFirst show Yaro this whole message word for word as a quote block, then act on it (Yaro allowed it)."
         if let files = req.files, !files.isEmpty {
             head += "\nAttached: " + files.joined(separator: ", ")
         }
@@ -247,22 +245,44 @@ final class Messages {
 
     /// A message to everyone: each project's latest tab.
     private func deliverToAll(_ req: MessageRequest) {
-        var reached: [String] = []
-        var missed: [String] = []
+        let tally = Tally(left: (req.fanout ?? []).count)
+        let report = { [weak self] in
+            guard tally.left == 0 else { return }
+            let detail = (tally.reached.isEmpty ? "" : "handed to \(tally.reached.joined(separator: ", "))")
+                + (tally.missed.isEmpty ? "" : "\(tally.reached.isEmpty ? "" : "; ")not reached: \(tally.missed.joined(separator: ", "))")
+            self?.finish(req, tally.reached.isEmpty ? "failed" : "delivered", detail)
+        }
         for project in req.fanout ?? [] {
-            if let tab = tabs(of: project).first, handOff(req, to: tab) != nil {
-                reached.append(project)
-            } else {
-                missed.append(project)
+            guard let tab = tabs(of: project).first else {
+                tally.missed.append(project)
+                tally.left -= 1
+                continue
+            }
+            PasteQueue.shared.paste(Self.pasteText(req), into: tab, from: req.from) { pasted in
+                if pasted { tally.reached.append(project) } else { tally.missed.append(project) }
+                tally.left -= 1
+                report()
             }
         }
-        let detail = (reached.isEmpty ? "" : "handed to \(reached.joined(separator: ", "))")
-            + (missed.isEmpty ? "" : "\(reached.isEmpty ? "" : "; ")not reached: \(missed.joined(separator: ", "))")
-        finish(req, reached.isEmpty ? "failed" : "allowed", detail)
+        report()
+    }
+
+    /// Progress of a message to everyone: pastes can finish later (held tabs).
+    private final class Tally {
+        var left: Int
+        var reached: [String] = []
+        var missed: [String] = []
+        init(left: Int) { self.left = left }
     }
 
     private func deliver(_ req: MessageRequest, to tab: Session, card: Bool) {
-        guard let detail = handOff(req, to: tab) else {
+        PasteQueue.shared.paste(Self.pasteText(req), into: tab, from: req.from) { [weak self] pasted in
+            self?.pasted(req, into: tab, ok: pasted, card: card)
+        }
+    }
+
+    private func pasted(_ req: MessageRequest, into tab: Session, ok: Bool, card: Bool) {
+        guard ok else {
             finish(req, "failed", "could not reach \(req.to)'s tab")
             AlertStore.shared.show(AlertItem(kind: "message", project: req.to, tool: tab.shortTool,
                                              title: "Message not delivered",
@@ -270,45 +290,13 @@ final class Messages {
                                              body: "", session: "", date: Date()))
             return
         }
-        finish(req, tab.tool == "opencode" ? "delivered" : "allowed", detail)
+        finish(req, "delivered", "pasted into \(req.to) (\(tab.shortTool))")
         if card {
             AlertStore.shared.show(AlertItem(kind: "message", project: req.to, tool: tab.shortTool,
                                              title: "\(req.from) → \(req.to)",
                                              message: "Message allowed (\(req.text.count) characters).",
                                              body: Self.clean(req.text), session: tab.itermSession, date: Date()))
         }
-    }
-
-    /// Claude: into the tab's mailbox, where its `llm-msg-wait` background
-    /// task picks it up (nothing is typed into the tab). OpenCode has no such
-    /// wait: pasted. Returns what happened, nil when it failed.
-    private func handOff(_ req: MessageRequest, to tab: Session) -> String? {
-        if tab.tool == "opencode" {
-            return ITerm.paste(Self.pasteText(req), into: tab.itermSession) ? "pasted into \(req.to) (ocd)" : nil
-        }
-        let box = Self.dir.appendingPathComponent("inbox/\(tab.container)")
-        do {
-            try FileManager.default.createDirectory(at: box, withIntermediateDirectories: true)
-            let body = try JSONSerialization.data(withJSONObject: [
-                "id": req.id, "thread": req.thread, "from": req.from, "to": tab.project,
-                "text": Self.pasteText(req), "preview": String(Self.clean(req.text).prefix(200)),
-            ])
-            try body.write(to: box.appendingPathComponent("\(req.id).json"), options: [.atomic])
-        } catch {
-            Log.error("messages", "cannot put \(req.id) into \(tab.container)'s mailbox: \(error.localizedDescription)")
-            return nil
-        }
-        let file = box.appendingPathComponent("\(req.id).json")
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.pickupWithin) {
-            guard FileManager.default.fileExists(atPath: file.path) else { return }
-            Log.warning("messages", "\(req.id) still waits in \(tab.container)'s mailbox")
-            AlertStore.shared.show(AlertItem(
-                kind: "message", project: tab.project, tool: tab.shortTool,
-                title: "Message waiting in \(tab.project)",
-                message: "From \(req.from). That tab's Claude isn't watching its mailbox — type anything there and it picks the message up.",
-                body: "", session: tab.itermSession, date: Date()))
-        }
-        return "in the mailbox of \(tab.container)"
     }
 
     private func finish(_ req: MessageRequest, _ status: String, _ detail: String) {

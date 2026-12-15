@@ -134,6 +134,18 @@ func testMessages() {
     check(MessageGrant.label(minutes: 15) == "15 min" && MessageGrant.label(minutes: 240) == "4 h", "duration labels")
 }
 
+func testInputBox() {
+    print("◆ input box")
+    let rule = String(repeating: "─", count: 40)
+    check(InputBox.typed(in: "out\n\(rule)\n> \n\(rule)\n  ⏵⏵ bypass") == "", "empty box")
+    check(InputBox.typed(in: "\(rule)\n❯ fix the bug\n  and test\n\(rule)\n") == "fix the bug\nand test", "typed text, two lines")
+    check(InputBox.typed(in: "\(rule)\n> Try \"refactor x\"\n\(rule)") == "", "grey hint is not typing")
+    check(InputBox.typed(in: "╭\(rule)╮\n│ > hello   │\n╰\(rule)╯") == "hello", "old rounded box")
+    check(InputBox.typed(in: "> quoted reply text in the chat\nDo you want to proceed?\n❯ 1. Yes") == nil, "a question on screen, no box")
+    check(InputBox.typed(in: "\(rule)\n> old\n\(rule)\nmore output\n\(rule)\n>\n\(rule)") == "", "the last box counts")
+    check(InputBox.typed(in: "\(rule) SaaS ─\n❯  \n\(rule)\n  ◆ Opus │ 35%") == "", "titled box, empty")
+}
+
 guard CommandLine.arguments.count > 1 else {
     print("usage: companion-tests <tests dir>")
     exit(2)
@@ -146,5 +158,6 @@ do {
 testTabColors(URL(fileURLWithPath: CommandLine.arguments[1]))
 testRestore()
 testMessages()
+testInputBox()
 print(failures == 0 ? "◆ all companion tests passed" : "◆ \(failures) companion test(s) failed")
 exit(failures == 0 ? 0 : 1)

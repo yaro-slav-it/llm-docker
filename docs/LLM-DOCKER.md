@@ -177,7 +177,7 @@ finds the same chats.
 ├── dropbox/                            ← companion app screenshots, clipboard images, dropped files, recordings (/root/.llm-docker/dropbox in-container)
 ├── alerts/alerts.jsonl                 ← companion app alert inbox (/root/.llm-docker/alerts in-container)
 ├── state/<container>.json             ← per-session state for the companion: busy/idle, context %, usage limits (/root/.llm-docker/state in-container)
-├── messages/                           ← project-to-project messages: keys/, requests.jsonl, results/, history.jsonl, inbox/, read/, listening/ (host only, never mounted)
+├── messages/                           ← project-to-project messages: keys/, requests.jsonl, results/, history.jsonl (host only, never mounted)
 ├── ssh/                                ← SSHD host keys mount (populated from vault at launch)
 └── api_config/                         ← builder-api host config + per-project shards
     ├── builder-api.toml                ← base file (defaults, verb vocab, language packs)
@@ -209,8 +209,8 @@ Builder API (headers `X-Builder-API-Password` + `X-Msg-Key`) →
 strips terminal escapes and hidden characters, caps 16 KB, and appends one line
 to `messages/requests.jsonl`. The companion (`Messages.swift`) follows it, asks
 in `MessagePanel.swift` unless the pair has a permission (Prefs; "until quit" in
-memory), puts it into the target tab's mailbox `messages/inbox/<container>/`
-(OpenCode: `ITerm.paste`) and writes `messages/results/<id>.json`, which `GET /message_status?id=` reports
+memory), pastes it into the target tab as a prompt (`ITerm.paste`, Claude and
+OpenCode alike) and writes `messages/results/<id>.json`, which `GET /message_status?id=` reports
 (`expired` after 10 min without one). `GET /message_targets` lists running
 sessions (state files whose container Docker runs) per project, each with its
 `session` (container name) and chat `title`; `POST /message` takes an optional
@@ -221,12 +221,7 @@ checked against the sender's running sessions) and gets an `id` plus a
 that sender tab in the same thread. `to: "*"` sends to every other running
 project (`fanout`; always one popup, once only). `files` lists dropbox items,
 pasted as container paths. `message_status` takes `&wait=` (≤ 600 s) for a
-background wait. A Claude tab collects its mail with `llm-msg-wait` (mounted
-from `src/docker/`, run as a background task): `GET /message_inbox?session=&wait=`
-(key + own session checked) hands each message over once, moves it to
-`messages/read/`, marks it delivered and touches `messages/listening/<container>`;
-`llm-msg-hook` (SessionStart + UserPromptSubmit) asks `GET /message_watch` and
-tells Claude to start the wait when nobody listens. A permission also remembers the picked tab's chat
+background wait. A permission also remembers the picked tab's chat
 (`Prefs.messageTabs`). Every outcome is added to `messages/history.jsonl`
 (Settings → Messages, last 50). Claude's side: the shared `/msg` skill
 (`src/skills/msg`, installed by step 12).
@@ -289,7 +284,14 @@ Every project also gets the built-in jobs from `builder-api/jobs_builtin.py`
 without any toml: `git-status`, `git-log`, `tree`, `trash`, and on macOS
 `sim-list` / `sim-shot` (running iOS Simulators; `sim-shot` saves a
 screenshot of each into the dropbox as `sim_<time>_<device>.png`, via
-`builder-api/sim_shot.py` and `xcrun simctl`). A shard job with the same name
+`builder-api/sim_shot.py` and `xcrun simctl`), plus `sim-ui` / `sim-tap` /
+`sim-tap-label` / `sim-tap-value` / `sim-hold` / `sim-swipe` / `sim-type` /
+`sim-key` / `sim-button` / `sim-gesture` / `sim-launch` / `sim-terminate` / `sim-reboot` / `sim-status-bar` / `sim-clipboard` / `sim-record` / `sim-add-media` / `sim-location` / `sim-install` / `sim-uninstall` / `sim-open-url` / `sim-logs` / `sim-steps` /
+`sim-pick` to drive the booted simulator through AXe (`builder-api/sim_ctl.py`;
+needs `brew install cameroncooke/axe/axe` on the Mac). Every action ends with a
+screenshot; screenshots are scaled to 1000 px (`sips`); `sim-ui` also saves its
+full list as `sim_ui_<time>.txt`; `sim-pick` stores the chosen simulator in
+`~/.llm-docker/sim_picked`. The `xcrun simctl` actions live in `builder-api/sim_apps.py`: media must be a plain file in the dropbox, `sim-install` only takes a `.app` under `~/Projects` or Xcode's DerivedData, `sim-open-url` refuses `file://`, and a recording stops by itself after 10 minutes. `sim-install` / `sim-uninstall` need `X-Mutation-Confirmed: yes`. A shard job with the same name
 replaces a built-in.
 
 Per-project `.builder-api.toml` files inside the project tree are NOT read —

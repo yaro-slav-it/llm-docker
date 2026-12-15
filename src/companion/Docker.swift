@@ -18,6 +18,8 @@ enum DockerCLI {
     struct Result {
         let status: Int32
         let out: String
+        /// Stopped because it ran past its timeout (Docker busy, not necessarily down).
+        var timedOut = false
         var ok: Bool { status == 0 }
     }
 
@@ -76,8 +78,10 @@ enum Shell {
             Log.error("shell", "\(path) failed to start: \(error.localizedDescription)")
             return DockerCLI.Result(status: -1, out: "")
         }
+        var timedOut = false
         let killer = DispatchWorkItem {
             if proc.isRunning {
+                timedOut = true
                 Log.warning("shell", "\((path as NSString).lastPathComponent) \(args.first ?? "") took over \(Int(timeout))s — stopped")
                 proc.terminate()
             }
@@ -86,6 +90,6 @@ enum Shell {
         let data = out.fileHandleForReading.readDataToEndOfFile()
         proc.waitUntilExit()
         killer.cancel()
-        return DockerCLI.Result(status: proc.terminationStatus, out: String(decoding: data, as: UTF8.self))
+        return DockerCLI.Result(status: proc.terminationStatus, out: String(decoding: data, as: UTF8.self), timedOut: timedOut)
     }
 }

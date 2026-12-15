@@ -126,9 +126,10 @@ final class Sessions {
         guard !refreshing else { return }
         refreshing = true
         DispatchQueue.global(qos: .utility).async {
-            let snapshot = Self.collect()
+            let collected = Self.collect()
             DispatchQueue.main.async {
                 self.refreshing = false
+                guard let snapshot = collected else { return }
                 self.dockerUp = snapshot.up
                 self.dockerMemTotal = snapshot.memTotal
                 self.sessions = snapshot.sessions
@@ -149,9 +150,15 @@ final class Sessions {
     }
 
     /// Runs the docker commands (background queue).
-    private static func collect() -> Snapshot {
+    /// Everything Docker shows right now; nil when Docker is too busy to answer
+    /// in time — that is not "down", so the last picture stays until the next refresh.
+    private static func collect() -> Snapshot? {
         var snap = Snapshot()
         let info = DockerCLI.run(["info", "--format", "{{.MemTotal}}"], timeout: 6)
+        if info.timedOut {
+            Log.info("docker", "docker info slow (Docker busy) — keeping the last state")
+            return nil
+        }
         guard info.ok else {
             snap.usage = latestUsage(live: [])
             return snap

@@ -1,6 +1,6 @@
 # 🐳 llm-docker
 
-![Version](https://img.shields.io/badge/Version-v4.2.0-blue?style=for-the-badge)
+![Version](https://img.shields.io/badge/Version-v4.2.1-blue?style=for-the-badge)
 ![OpenCode](https://img.shields.io/badge/OpenCode-Supported-00A86B?style=for-the-badge&logo=openai&logoColor=white)
 ![Claude Code](https://img.shields.io/badge/Claude_Code-Supported-D1913C?style=for-the-badge&logo=anthropic&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Isolated-2496ED?style=for-the-badge&logo=docker&logoColor=white)
@@ -465,6 +465,7 @@ Everything lands in `~/.llm-docker/dropbox`, mounted at the **same path** inside
 | Drop files or folders on the menu-bar icon | `drop_<time>_<name>` |
 | Menu → Record whole screen / an area (drag it) / a window (click it) — stops on click, 30 s at most | `rec_<time>/` — the `.mov` + `frames/001.png…` (2 per second) so Claude can look at it |
 
+* Claude can also drive the running iOS Simulator: read the screen (`sim-ui`), open an app (`sim-launch`), tap by label, value or position, long-press, swipe, type, press keys like delete/return/clear, scroll and press home/lock (`sim-tap-label`, `sim-tap-value`, `sim-tap`, `sim-hold`, `sim-swipe`, `sim-type`, `sim-key`, `sim-gesture`, `sim-button`), close an app or restart the simulator (`sim-terminate`, `sim-reboot`), read an app's console log and crash reports (`sim-logs`), install or remove a build (`sim-install`, `sim-uninstall`), open a deep link (`sim-open-url`), fake the GPS position (`sim-location`), add photos (`sim-add-media`), set the clipboard (`sim-clipboard`), record a video (`sim-record`), show an App Store status bar (`sim-status-bar`), or chain several in one go (`sim-steps`). Every action comes back with a screenshot. With several simulators running, `sim-pick` chooses which one. Needs [AXe](https://github.com/cameroncooke/AXe) on the Mac: `brew install cameroncooke/axe/axe`.
 * Keeps the newest 100 and at most 2 GB (both in Settings → General); older ones go to the macOS Trash.
 * **Menu → Dropbox:** size and count, open the folder, copy the newest path, and clean screenshots, recordings, dropped files or everything (to the Trash).
 * Only `Cmd+Shift+1` has a shortcut out of the box; give the others one in **Settings → Shortcuts**.
@@ -475,7 +476,7 @@ Everything lands in `~/.llm-docker/dropbox`, mounted at the **same path** inside
 * A project's Claude (or OpenCode) runs `/msg <project> <text>`. The message goes through its own Builder API to the menu bar app.
 * With several tabs of a project open, the sender can name one (`/msg` lists every open tab with its chat title); otherwise you pick the tab in the popup.
 * A popup shows **from → to**, the whole message (scrollable) and — when the other project has several tabs — which tab gets it. Pick **Once**, **⏱ 15 min / 30 min / 1 h / 4 h / 8 h**, **Until quit** or **Always**, then **Allow** or **Decline**. No answer in 10 minutes = declined.
-* Allowed messages never get typed into a tab, so they can't mix with what you're typing. They go into the tab's mailbox, and its Claude picks them up through a background task (`llm-msg-wait`) that wakes it — busy or idle. A hook reminds Claude to start that task; a card tells you when a message waits unread. OpenCode tabs get the message pasted. Each message starts "📨 Message from …", with the sender's tab name, a message id and a thread id. The agent answers with `/msg reply <id>`, which goes back to the exact tab that asked.
+* An allowed message is pasted into the tab as a prompt right away, so you see it in that chat the moment it arrives (Claude queues it if it is busy). If you have text typed in that Claude tab's input box, the message waits until the box is empty, so your half-typed prompt is never sent with it. Each message starts "📨 Message from …", with the sender's tab name, a message id and a thread id. The agent answers with `/msg reply <id>`, which goes back to the exact tab that asked.
 * The sender waits for your answer as a background task, so it keeps working meanwhile.
 * `/msg all <text>` reaches every running project at once: one popup lists them all, and it always asks.
 * Messages can point to screenshots or files in the dropbox; the popup shows what is attached.

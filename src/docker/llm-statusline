@@ -81,10 +81,10 @@ fi
 # Only on Pro / Max plans, and only after the first reply of a session.
 if [ -n "$sess" ]; then
     line="$line${SEP}${PURPLE}session${OFF} $(meter "$(printf '%.0f' "$sess")")"
-    [ -n "$sreset" ] && line="$line ${GREY}· resets $(TZ=Europe/Berlin date -d "@$sreset" '+%H:%M')${OFF}"
+    [ -n "$sreset" ] && line="$line ${GREY}· resets $(date -d "@$sreset" '+%H:%M')${OFF}"
 fi
 if [ -n "$week" ]; then
     line="$line${SEP}${PURPLE}week${OFF} $(meter "$(printf '%.0f' "$week")")"
-    [ -n "$wreset" ] && line="$line ${GREY}· resets $(TZ=Europe/Berlin date -d "@$wreset" '+%a %H:%M')${OFF}"
+    [ -n "$wreset" ] && line="$line ${GREY}· resets $(date -d "@$wreset" '+%a %H:%M')${OFF}"
 fi
 printf '%s' "$line"
